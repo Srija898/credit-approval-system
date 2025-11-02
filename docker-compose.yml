@@ -1,0 +1,55 @@
+version: '3.8'
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - appnet
+
+  redis:
+    image: redis:7
+    networks:
+      - appnet
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/code
+      - ./data:/code/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    environment:
+      - DATABASE_URL=postgres://appuser:apppass@db:5432/appdb
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    networks:
+      - appnet
+
+  worker:
+    build: .
+    command: celery -A project worker --loglevel=info
+    volumes:
+      - .:/code
+      - ./data:/code/data
+    depends_on:
+      - db
+      - redis
+    environment:
+      - DATABASE_URL=postgres://appuser:apppass@db:5432/appdb
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    networks:
+      - appnet
+
+volumes:
+  pgdata:
+
+networks:
+  appnet:
